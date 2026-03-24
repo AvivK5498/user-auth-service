@@ -3,9 +3,12 @@ import helmet from "helmet";
 import pino from "pino";
 import pinoHttp from "pino-http";
 import { Redis } from "ioredis";
-import { config } from "./config.js";
+import { config, validateConfig } from "./config.js";
 import { createAuthRouter } from "./routes/auth.js";
 import { rateLimiter } from "./middleware/rate-limiter.js";
+
+// Fail fast if required env vars are missing in production
+validateConfig();
 
 const logger = pino({ level: "info", transport: { target: "pino/file" } });
 
