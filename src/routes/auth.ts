@@ -41,11 +41,16 @@ export function createAuthRouter(redis: Redis): Router {
     );
 
     const sessionId = `session:${user.id}:${Date.now()}`;
-    await redis.set(sessionId, JSON.stringify(safeUser), "EX", config.sessionTtl);
+    try {
+      await redis.set(sessionId, JSON.stringify(safeUser), "EX", config.sessionTtl);
 
-    // Store session reference for the token
-    const decoded = jwt.decode(token) as jwt.JwtPayload;
-    await redis.set(`token:${decoded.jti || user.id}`, sessionId, "EX", config.sessionTtl);
+      // Store session reference for the token
+      const decoded = jwt.decode(token) as jwt.JwtPayload;
+      await redis.set(`token:${decoded.jti || user.id}`, sessionId, "EX", config.sessionTtl);
+    } catch (err) {
+      res.status(503).json({ error: "Service temporarily unavailable" });
+      return;
+    }
 
     res.json({ token, user: safeUser, sessionId });
   });
