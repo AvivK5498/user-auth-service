@@ -22,6 +22,29 @@ const redis = new Redis(config.redisUrl, {
 redis.on("connect", () => logger.info("Redis connected"));
 redis.on("error", (err) => logger.error({ err }, "Redis connection error"));
 
+// Flush stale sessions signed with wrong secret after broken deploy
+redis.once("connect", async () => {
+  if (process.env.NODE_ENV === "production") {
+    const logger_flush = pino({ level: "info" });
+    try {
+      const [sessionKeys, tokenKeys] = await Promise.all([
+        redis.keys("session:*"),
+        redis.keys("token:*"),
+      ]);
+      const allKeys = [...sessionKeys, ...tokenKeys];
+      if (allKeys.length > 0) {
+        await redis.del(...allKeys);
+        logger_flush.info(
+          { flushed: allKeys.length },
+          "Flushed stale Redis sessions after secret rotation"
+        );
+      }
+    } catch (err) {
+      logger_flush.error({ err }, "Failed to flush stale sessions on startup");
+    }
+  }
+});
+
 // Create Express app
 const app = express();
 
