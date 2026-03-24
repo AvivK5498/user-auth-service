@@ -9,6 +9,12 @@ import { rateLimiter } from "./middleware/rate-limiter.js";
 
 const logger = pino({ level: "info", transport: { target: "pino/file" } });
 
+// Fail fast if required secrets are missing — never fall back to an insecure default
+if (!config.jwtSecret) {
+  logger.fatal("JWT_SECRET environment variable is required but not set — refusing to start");
+  process.exit(1);
+}
+
 // Initialize Redis client
 const redis = new Redis(config.redisUrl, {
   maxRetriesPerRequest: 3,
