@@ -36,7 +36,7 @@ export function createAuthRouter(redis: Redis): Router {
 
     const token = jwt.sign(
       { sub: user.id, email: user.email, role: user.role },
-      config.jwtSecret,
+      config.jwtSecret!,
       { expiresIn: config.jwtExpiresIn },
     );
 
@@ -94,7 +94,7 @@ export function createAuthRouter(redis: Redis): Router {
 
     const newToken = jwt.sign(
       { sub: payload.sub, email: payload.email, role: payload.role },
-      config.jwtSecret,
+      config.jwtSecret!,
       { expiresIn: config.jwtExpiresIn },
     );
 
