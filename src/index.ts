@@ -3,7 +3,7 @@ import helmet from "helmet";
 import pino from "pino";
 import pinoHttp from "pino-http";
 import { Redis } from "ioredis";
-import { config } from "./config.js";
+import { config, validateConfig } from "./config.js";
 import { createAuthRouter } from "./routes/auth.js";
 import { rateLimiter } from "./middleware/rate-limiter.js";
 
@@ -45,18 +45,22 @@ app.get("/health", async (_req, res) => {
   });
 });
 
+// Validate configuration before starting
+validateConfig();
+
 // Start server
 const server = app.listen(config.port, () => {
   logger.info({ port: config.port }, "Auth service listening");
 });
 
 // Graceful shutdown
-// TODO: clean up connections
 process.on("SIGTERM", () => {
   logger.info("SIGTERM received, shutting down gracefully");
   server.close(() => {
-    logger.info("HTTP server closed");
-    process.exit(0);
+    redis.quit().then(() => {
+      logger.info("HTTP server and Redis connection closed");
+      process.exit(0);
+    });
   });
 });
 

@@ -7,3 +7,13 @@ export const config = {
   jwtExpiresIn: "1h" as const,
   sessionTtl: 3600,
 } as const;
+
+export function validateConfig(): void {
+  if (!process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET environment variable is required but not set");
+  }
+
+  if (process.env.NODE_ENV === "production" && process.env.JWT_SECRET === "dev-secret") {
+    throw new Error("JWT_SECRET must not be 'dev-secret' in production");
+  }
+}
