@@ -9,6 +9,21 @@ import { rateLimiter } from "./middleware/rate-limiter.js";
 
 const logger = pino({ level: "info", transport: { target: "pino/file" } });
 
+// ── Startup secret validation ──────────────────────────────────────────────
+// Belt-and-suspenders check: config.ts already exits on bad secrets, but this
+// guard makes the intent explicit and catches any future refactors that bypass
+// the config module.
+if (
+  process.env.NODE_ENV === "production" &&
+  (!process.env.JWT_SECRET || process.env.JWT_SECRET === "dev-secret")
+) {
+  logger.fatal(
+    "JWT_SECRET is missing or insecure — refusing to start in production"
+  );
+  process.exit(1);
+}
+// ──────────────────────────────────────────────────────────────────────────
+
 // Initialize Redis client
 const redis = new Redis(config.redisUrl, {
   maxRetriesPerRequest: 3,
