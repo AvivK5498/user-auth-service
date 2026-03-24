@@ -34,6 +34,11 @@ export function createAuthRouter(redis: Redis): Router {
 
     const { password: _, ...safeUser } = user;
 
+    if (!config.jwtSecret) {
+      res.status(500).json({ error: "Internal server error" });
+      return;
+    }
+
     const token = jwt.sign(
       { sub: user.id, email: user.email, role: user.role },
       config.jwtSecret,
