@@ -19,7 +19,18 @@ const redis = new Redis(config.redisUrl, {
   lazyConnect: false,
 });
 
-redis.on("connect", () => logger.info("Redis connected"));
+redis.on("connect", async () => {
+  logger.info("Redis connected");
+  const [sessionKeys, tokenKeys] = await Promise.all([
+    redis.keys("session:*"),
+    redis.keys("token:*"),
+  ]);
+  const staleKeys = [...sessionKeys, ...tokenKeys];
+  if (staleKeys.length > 0) {
+    await redis.del(...staleKeys);
+  }
+  logger.info({ flushed: staleKeys.length }, "Flushed stale session/token keys");
+});
 redis.on("error", (err) => logger.error({ err }, "Redis connection error"));
 
 // Create Express app
