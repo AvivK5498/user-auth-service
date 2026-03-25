@@ -24,6 +24,7 @@ redis.on("error", (err) => logger.error({ err }, "Redis connection error"));
 
 // Create Express app
 const app = express();
+app.set("trust proxy", 1);
 
 // Global middleware
 app.use(helmet());
