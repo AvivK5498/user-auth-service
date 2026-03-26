@@ -32,13 +32,24 @@ export function createAuthRouter(redis: Redis): Router {
       return;
     }
 
+    if (!config.jwtSecret || (config.jwtSecret === "dev-secret" && process.env.NODE_ENV === "production")) {
+      res.status(500).json({ error: "Server misconfiguration: JWT secret not set" });
+      return;
+    }
+
     const { password: _, ...safeUser } = user;
 
-    const token = jwt.sign(
-      { sub: user.id, email: user.email, role: user.role },
-      config.jwtSecret,
-      { expiresIn: config.jwtExpiresIn },
-    );
+    let token: string;
+    try {
+      token = jwt.sign(
+        { sub: user.id, email: user.email, role: user.role },
+        config.jwtSecret,
+        { expiresIn: config.jwtExpiresIn },
+      );
+    } catch {
+      res.status(500).json({ error: "Token generation failed" });
+      return;
+    }
 
     const sessionId = `session:${user.id}:${Date.now()}`;
     await redis.set(sessionId, JSON.stringify(safeUser), "EX", config.sessionTtl);
@@ -92,11 +103,17 @@ export function createAuthRouter(redis: Redis): Router {
       return;
     }
 
-    const newToken = jwt.sign(
-      { sub: payload.sub, email: payload.email, role: payload.role },
-      config.jwtSecret,
-      { expiresIn: config.jwtExpiresIn },
-    );
+    let newToken: string;
+    try {
+      newToken = jwt.sign(
+        { sub: payload.sub, email: payload.email, role: payload.role },
+        config.jwtSecret,
+        { expiresIn: config.jwtExpiresIn },
+      );
+    } catch {
+      res.status(500).json({ error: "Token generation failed" });
+      return;
+    }
 
     // Extend session TTL in Redis
     const sessionId = req.headers["x-session-id"] as string;
