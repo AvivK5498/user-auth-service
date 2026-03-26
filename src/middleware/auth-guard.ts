@@ -7,6 +7,11 @@ export interface AuthenticatedRequest extends Request {
 }
 
 export function authGuard(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  if (!config.jwtSecret || (config.jwtSecret === "dev-secret" && process.env.NODE_ENV === "production")) {
+    res.status(500).json({ error: "Server misconfiguration: JWT secret not set" });
+    return;
+  }
+
   const authHeader = req.headers.authorization;
 
   if (!authHeader?.startsWith("Bearer ")) {
