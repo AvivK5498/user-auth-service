@@ -51,19 +51,18 @@ const server = app.listen(config.port, () => {
 });
 
 // Graceful shutdown
-// TODO: clean up connections
 process.on("SIGTERM", () => {
   logger.info("SIGTERM received, shutting down gracefully");
   server.close(() => {
     logger.info("HTTP server closed");
-    process.exit(0);
+    redis.quit().finally(() => process.exit(0));
   });
 });
 
 process.on("SIGINT", () => {
   logger.info("SIGINT received, shutting down");
   server.close(() => {
-    process.exit(0);
+    redis.quit().finally(() => process.exit(0));
   });
 });
 
