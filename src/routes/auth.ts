@@ -19,35 +19,45 @@ export function createAuthRouter(redis: Redis): Router {
 
   // POST /login — authenticate and create session
   router.post("/login", async (req: Request, res: Response) => {
-    const { email, password } = req.body;
+    try {
+      const { email, password } = req.body;
 
-    if (!email || !password) {
-      res.status(400).json({ error: "Email and password are required" });
-      return;
+      if (!email || !password) {
+        res.status(400).json({ error: "Email and password are required" });
+        return;
+      }
+
+      const user = DEMO_USERS[email];
+      if (!user || user.password !== password) {
+        res.status(401).json({ error: "Invalid credentials" });
+        return;
+      }
+
+      const { password: _, ...safeUser } = user;
+
+      const token = jwt.sign(
+        { sub: user.id, email: user.email, role: user.role },
+        config.jwtSecret,
+        { expiresIn: config.jwtExpiresIn },
+      );
+
+      const sessionId = `session:${user.id}:${Date.now()}`;
+
+      try {
+        await redis.set(sessionId, JSON.stringify(safeUser), "EX", config.sessionTtl);
+
+        // Store session reference for the token
+        const decoded = jwt.decode(token) as jwt.JwtPayload;
+        await redis.set(`token:${decoded.jti || user.id}`, sessionId, "EX", config.sessionTtl);
+      } catch {
+        res.status(503).json({ error: "Session store unavailable" });
+        return;
+      }
+
+      res.json({ token, user: safeUser, sessionId });
+    } catch {
+      res.status(500).json({ error: "Internal server error" });
     }
-
-    const user = DEMO_USERS[email];
-    if (!user || user.password !== password) {
-      res.status(401).json({ error: "Invalid credentials" });
-      return;
-    }
-
-    const { password: _, ...safeUser } = user;
-
-    const token = jwt.sign(
-      { sub: user.id, email: user.email, role: user.role },
-      config.jwtSecret,
-      { expiresIn: config.jwtExpiresIn },
-    );
-
-    const sessionId = `session:${user.id}:${Date.now()}`;
-    await redis.set(sessionId, JSON.stringify(safeUser), "EX", config.sessionTtl);
-
-    // Store session reference for the token
-    const decoded = jwt.decode(token) as jwt.JwtPayload;
-    await redis.set(`token:${decoded.jti || user.id}`, sessionId, "EX", config.sessionTtl);
-
-    res.json({ token, user: safeUser, sessionId });
   });
 
   // POST /logout — destroy session
@@ -55,7 +65,12 @@ export function createAuthRouter(redis: Redis): Router {
     const sessionId = req.headers["x-session-id"] as string;
 
     if (sessionId) {
-      await redis.del(sessionId);
+      try {
+        await redis.del(sessionId);
+      } catch {
+        res.status(503).json({ error: "Session store unavailable" });
+        return;
+      }
     }
 
     res.json({ message: "Logged out successfully" });
@@ -70,7 +85,14 @@ export function createAuthRouter(redis: Redis): Router {
       return;
     }
 
-    const sessionData = await redis.get(sessionId);
+    let sessionData: string | null;
+    try {
+      sessionData = await redis.get(sessionId);
+    } catch {
+      res.status(503).json({ error: "Session store unavailable" });
+      return;
+    }
+
     if (!sessionData) {
       res.status(401).json({ error: "Session expired or invalid" });
       return;
@@ -101,7 +123,11 @@ export function createAuthRouter(redis: Redis): Router {
     // Extend session TTL in Redis
     const sessionId = req.headers["x-session-id"] as string;
     if (sessionId) {
-      await redis.expire(sessionId, config.sessionTtl);
+      try {
+        await redis.expire(sessionId, config.sessionTtl);
+      } catch (err) {
+        console.error("Failed to extend session TTL:", err);
+      }
     }
 
     res.json({ token: newToken });
