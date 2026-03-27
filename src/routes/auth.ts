@@ -40,14 +40,18 @@ export function createAuthRouter(redis: Redis): Router {
       { expiresIn: config.jwtExpiresIn },
     );
 
-    const sessionId = `session:${user.id}:${Date.now()}`;
-    await redis.set(sessionId, JSON.stringify(safeUser), "EX", config.sessionTtl);
+    try {
+      const sessionId = `session:${user.id}:${Date.now()}`;
+      await redis.set(sessionId, JSON.stringify(safeUser), "EX", config.sessionTtl);
 
-    // Store session reference for the token
-    const decoded = jwt.decode(token) as jwt.JwtPayload;
-    await redis.set(`token:${decoded.jti || user.id}`, sessionId, "EX", config.sessionTtl);
+      const decoded = jwt.decode(token) as jwt.JwtPayload;
+      await redis.set(`token:${decoded.jti || user.id}`, sessionId, "EX", config.sessionTtl);
 
-    res.json({ token, user: safeUser, sessionId });
+      res.json({ token, user: safeUser, sessionId });
+    } catch (err) {
+      console.error("Redis error during login:", err);
+      res.status(503).json({ error: "Session service unavailable, please try again" });
+    }
   });
 
   // POST /logout — destroy session
@@ -55,7 +59,11 @@ export function createAuthRouter(redis: Redis): Router {
     const sessionId = req.headers["x-session-id"] as string;
 
     if (sessionId) {
-      await redis.del(sessionId);
+      try {
+        await redis.del(sessionId);
+      } catch (err) {
+        console.error("Redis error during logout:", err);
+      }
     }
 
     res.json({ message: "Logged out successfully" });
@@ -70,7 +78,15 @@ export function createAuthRouter(redis: Redis): Router {
       return;
     }
 
-    const sessionData = await redis.get(sessionId);
+    let sessionData: string | null;
+    try {
+      sessionData = await redis.get(sessionId);
+    } catch (err) {
+      console.error("Redis error in /me:", err);
+      res.status(503).json({ error: "Session service unavailable" });
+      return;
+    }
+
     if (!sessionData) {
       res.status(401).json({ error: "Session expired or invalid" });
       return;
@@ -101,7 +117,11 @@ export function createAuthRouter(redis: Redis): Router {
     // Extend session TTL in Redis
     const sessionId = req.headers["x-session-id"] as string;
     if (sessionId) {
-      await redis.expire(sessionId, config.sessionTtl);
+      try {
+        await redis.expire(sessionId, config.sessionTtl);
+      } catch (err) {
+        console.error("Redis error during token refresh:", err);
+      }
     }
 
     res.json({ token: newToken });
