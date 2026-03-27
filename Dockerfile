@@ -1,6 +1,8 @@
 FROM node:22-slim AS base
 WORKDIR /app
 ENV NODE_ENV=production
+# JWT_SECRET must be provided at runtime (min 32 chars). Do NOT hardcode here.
+# Example: docker run -e JWT_SECRET=<your-secret> ...
 
 # Install dependencies
 FROM base AS deps
