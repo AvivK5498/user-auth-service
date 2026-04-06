@@ -3,7 +3,9 @@ import helmet from "helmet";
 import pino from "pino";
 import pinoHttp from "pino-http";
 import { Redis } from "ioredis";
-import { config } from "./config.js";
+import { config, validateConfig } from "./config.js";
+
+validateConfig();
 import { createAuthRouter } from "./routes/auth.js";
 import { rateLimiter } from "./middleware/rate-limiter.js";
 
